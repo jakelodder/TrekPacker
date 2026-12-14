@@ -48,10 +48,12 @@ text[data-dim]:hover{fill:var(--ac)}
 #note{font-size:13px;margin:6px 2px;color:var(--mu)}#note b{color:var(--fg)}
 h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-spacing:.04em}
 .it b{text-transform:uppercase;letter-spacing:.02em}#ghost{text-transform:uppercase;font-weight:700}
+#c_out table{width:100%;border-collapse:collapse;margin:4px 0 12px}#c_out th,#c_out td{text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--bd);font-variant-numeric:tabular-nums}#c_out th{color:var(--mu);font-weight:600}#c_out h3{margin:10px 0 2px}
+.disc{padding:4px 14px 20px;color:var(--mu);font-size:12px}
 </style></head><body>
 <header><div class="brand"><span class="logo"></span><h1>Case Divider Planner</h1></div>
 <div class="grp"><span>Accent</span><span id="accs" class="grp"></span><input type="color" id="acc"></div>
-<div class="grp"><button onclick="undo()">Undo</button><button onclick="save()">Save</button><button onclick="$('file').click()">Load</button><button onclick="share()">Share link</button><button onclick="openExport()">Export PNG</button></div>
+<div class="grp"><button onclick="undo()">Undo</button><button onclick="save()">Save</button><button onclick="$('file').click()">Load</button><button onclick="share()">Share link</button><button onclick="openExport()">Export</button><button onclick="openCut()">Cut list</button></div>
 <input id="file" type="file" accept=".json" hidden></header>
 <main><aside>
 <div class="card"><h2>Case interior (mm)</h2>
@@ -90,11 +92,20 @@ h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-s
 <div class="row"><span id="nl1">W</span><input type="number" id="n_w"><span id="nl2">L</span><input type="number" id="n_l"><span id="nl3">H</span><input type="number" id="n_h"></div>
 <div class="row" id="n_sw"></div><div class="row"><span>Colour</span><input type="color" id="n_c"></div>
 <div class="row" style="justify-content:flex-end"><button onclick="$('dlg').close()">Cancel</button><button class="on" onclick="addFromDlg()">Add item</button></div></div></div></dialog>
-<dialog id="xdlg"><h2>Export PNG</h2>
+<footer class="disc">Planning tool only. Dimensions and cut sizes are indicative, so confirm all measurements against your case, items and materials before cutting.</footer>
+<dialog id="cdlg" style="width:min(720px,96vw)"><h2>Cut list</h2>
+<label><span>Divider height (mm). Defaults to depth above the base foam</span><input type="number" id="c_h" oninput="V.ch=+this.value;cutRender()"></label>
+<label><span>Perimeter</span><select id="c_per" onchange="V.per=this.value;cutRender()"><option value="four">Four pieces</option><option value="wrap">Single wrapped strip</option></select></label>
+<div id="c_out"></div>
+<div class="row" style="justify-content:flex-end"><button onclick="$('cdlg').close()">Close</button><button onclick="cutCopy()">Copy CSV</button><button onclick="cutCSV()">Download CSV</button><button class="on" onclick="cutPDF()">Download PDF (A4)</button></div></dialog>
+<dialog id="xdlg"><h2>Export</h2>
+<label>Format <select id="x_fmt"><option value="png">PNG image</option><option value="pdf">PDF (A4)</option></select></label>
 <label><span>Dimensions</span><input type="checkbox" id="x_dims"></label>
 <label><span>Item labels</span><input type="checkbox" id="x_olab"></label>
 <label><span>Section labels</span><input type="checkbox" id="x_slab"></label>
 <label><span>Include side view</span><input type="checkbox" id="x_side" checked></label>
+<label><span>Include cut list (PDF only)</span><input type="checkbox" id="x_cut" checked></label>
+<label><span>Include colour image page (PDF only, uses more ink)</span><input type="checkbox" id="x_img"></label>
 <label>Item opacity <input type="range" id="x_op" min="0" max="100"></label>
 <div class="row" style="justify-content:flex-end"><button onclick="$('xdlg').close()">Cancel</button><button class="on" onclick="exportPNG()">Export</button></div></dialog>
 <script>
@@ -346,18 +357,96 @@ function fillForm(i){const x=LIB[i];$('n_t').value=x.t||'b';nShape();$('n_mk').v
 function addFromDlg(){const t=$('n_t').value,w=Math.max(1,+$('n_w').value||1);
  addObj(t,{mk:$('n_mk').value.trim(),sub:$('n_s').value.trim(),name:$('n_n').value.trim()||(t=='c'?'Cylinder':'Box'),w,l:t=='c'?w:Math.max(1,+$('n_l').value||1),h:Math.max(1,+$('n_h').value||1),c:$('n_c').value});$('dlg').close()}
 $('n_sw').innerHTML=COLS.map(c=>`<button class="sw" style="background:${c}" onclick="$('n_c').value='${c}'"></button>`).join('');
+const dlBlob=(b,n)=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()};
+const DISC='Perimeter lengths are calculated, and bends and material thickness are hard to predict: cut a little long and trim to fit. Divider lengths are exact for this plan. This is a planning tool only: confirm all measurements before cutting.';
+function cutData(){LY=lay();const U=V.ch>0?V.ch:S.D-S.foam,o=S.tO,g={};
+ LY.V.forEach(d=>{const len=r2(d.vert?d.h:d.w),t=r2(d.vert?d.w:d.h),k=d.vert+'|'+len+'|'+t;g[k]=g[k]||{len,t,q:0,vert:d.vert};g[k].q++});
+ const inner=Object.values(g).sort((a,b)=>(b.vert-a.vert)||(b.len-a.len)).map(x=>({name:(x.vert?'Vertical':'Horizontal')+' divider',q:x.q,len:x.len,h:r2(U),t:x.t}));
+ const wrap=V.per=='wrap',folds=[S.L,S.L+S.W,2*S.L+S.W].map(r2);
+ const perim=wrap?[{name:'Wrapped strip (one piece)',q:1,len:r2(2*(S.L+S.W)),h:r2(U),t:r2(o)}]:[{name:'Long side (top and bottom)',q:2,len:r2(S.L),h:r2(U),t:r2(o)},{name:'Short side (left and right)',q:2,len:r2(S.W-2*o),h:r2(U),t:r2(o)}];
+ const note=(wrap?`Wrapped strip: length is measured along the face against the case wall. Fold marks at ${folds.join(', ')} mm from one end; the two ends meet at the fourth corner.`:'');
+ return{inner,perim,note,U:r2(U),n:inner.reduce((a,x)=>a+x.q,0)}}
+function cutRender(){const c=cutData(),tb=a=>`<table><tr><th>Piece</th><th>Qty</th><th>Length</th><th>Height</th><th>Thickness</th></tr>${a.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.q}</td><td>${x.len}</td><td>${x.h}</td><td>${x.t}</td></tr>`).join('')||'<tr><td colspan="5">No dividers yet</td></tr>'}</table>`;
+ $('c_out').innerHTML=`<h3>Perimeter</h3>${tb(c.perim)}<h3>Inner dividers (${c.n} pieces)</h3>${tb(c.inner)}<div class="hint">${esc((c.note+' All sizes in mm.').trim())}</div><div class="hint"><b>Please note:</b> ${esc(DISC)}</div>`}
+function cutText(){const c=cutData(),row=a=>a.map(v=>/[",\n]/.test(v)?`"${v}"`:v).join(','),L=[row(['Section','Piece','Qty','Length (mm)','Height (mm)','Thickness (mm)'])];
+ c.perim.forEach(x=>L.push(row(['Perimeter',x.name,x.q,x.len,x.h,x.t])));c.inner.forEach(x=>L.push(row(['Inner dividers',x.name,x.q,x.len,x.h,x.t])));if(c.note)L.push(row(['Note',c.note]));L.push(row(['Disclaimer',DISC]));return L.join('\n')}
+function openCut(){$('c_h').value=r2(V.ch>0?V.ch:S.D-S.foam);$('c_per').value=V.per||'four';cutRender();$('cdlg').showModal()}
+function cutCSV(){dlBlob(new Blob([cutText()],{type:'text/csv'}),'cut-list.csv')}
+function cutCopy(){const t=cutText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('Cut list copied'),()=>prompt('Copy this CSV',t))}
+// ---- minimal PDF writer (A4, Helvetica, JPEG images): no libraries needed
+const pdfT=(x,y,t,sz,b,rot)=>`BT /F${b?2:1} ${sz} Tf ${rot?`0 1 -1 0 ${x.toFixed(1)} ${(842-y).toFixed(1)} Tm`:`${x.toFixed(1)} ${(842-y).toFixed(1)} Td`} (${String(t).replace(/[\\()]/g,m=>'\\'+m)}) Tj ET\n`;
+const tw=(t,z)=>[...String(t)].reduce((a,c)=>a+(/[0-9]/.test(c)?.556:c=='.'?.278:c==' '?.278:/[A-Z]/.test(c)?.68:/[a-z]/.test(c)?.53:.56),0)*z;
+const wrapT=(t,n)=>{const L=[];let c='';t.split(' ').forEach(w=>{if((c+' '+w).length>n){L.push(c);c=w}else c=c?c+' '+w:w});if(c)L.push(c);return L};
+function pdfBuild(pages){const enc=t=>{const a=new Uint8Array(t.length);for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a[i]=c<256?c:63}return a},parts=[],off=[];let len=0;
+ const push=u=>{parts.push(u);len+=u.length},obj=(n,body)=>{off[n]=len;push(enc(n+' 0 obj\n'));body.forEach(b=>push(typeof b=='string'?enc(b):b));push(enc('\nendobj\n'))};
+ push(enc('%PDF-1.4\n'));const N=4+3*pages.length;
+ obj(1,['<</Type/Catalog/Pages 2 0 R>>']);obj(2,[`<</Type/Pages/Kids[${pages.map((p,i)=>(5+3*i)+' 0 R').join(' ')}]/Count ${pages.length}>>`]);
+ obj(3,['<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>']);obj(4,['<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>']);
+ pages.forEach((p,i)=>{const pid=5+3*i,cid=pid+1,iid=pid+2,cs=enc(p.ops+'0 g\n'+pdfT(40,826,'Planning tool only. Confirm all measurements before cutting.',7.5));
+  obj(pid,[`<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>/XObject<</Im1 ${iid} 0 R>>>>/Contents ${cid} 0 R>>`]);
+  obj(cid,[`<</Length ${cs.length}>>\nstream\n`,cs,'\nendstream']);
+  p.img?obj(iid,[`<</Type/XObject/Subtype/Image/Width ${p.img.w}/Height ${p.img.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${p.img.u.length}>>\nstream\n`,p.img.u,'\nendstream']):obj(iid,['null'])});
+ const xr=len;push(enc(`xref\n0 ${N+1}\n0000000000 65535 f \n`+off.slice(1,N+1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${N+1}/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`));
+ return new Blob(parts,{type:'application/pdf'})}
+function cutOps(y){const c=cutData();let o=pdfT(40,y,'Cut list',16,1);y+=18;o+=pdfT(40,y,`Divider height ${c.U} mm. All sizes in mm.`,9);y+=24;
+ const tbl=(title,rows)=>{o+=pdfT(40,y,title,11,1);y+=16;[['Piece',40],['Qty',300],['Length',350],['Height',410],['Thickness',470]].forEach(([h,x])=>o+=pdfT(x,y,h,9,1));y+=5;o+=`0.6 w 40 ${(842-y).toFixed(1)} m 555 ${(842-y).toFixed(1)} l S\n`;y+=12;
+  rows.forEach(r=>{[[r.name,40],[r.q,300],[r.len,350],[r.h,410],[r.t,470]].forEach(([v,x])=>o+=pdfT(x,y,v,10));y+=15});y+=12};
+ tbl('Perimeter',c.perim);tbl(`Inner dividers (${c.n} pieces)`,c.inner);
+ wrapT(c.note,125).forEach(l=>{o+=pdfT(40,y,l,8.5);y+=11});y+=6;o+=pdfT(40,y,'Please note',8.5,1);y+=11;wrapT(DISC,125).forEach(l=>{o+=pdfT(40,y,l,8.5);y+=11});return{o,y}}
+function cutPDF(){layoutPDF(null,0,0,true)}
+// simplified, print-friendly line drawing (plan + side view) with dimensions
+function diagOps(x0,y0,f=1,side=true){LY=lay();const U=S.D-S.foam,s=Math.min((555-x0-26)/S.L,side?460/(S.W+S.D):430/S.W)*f,px=x0+26,py=y0+14,P=n=>n.toFixed(2),X=m=>px+m*s,Yt=m=>py+m*s,sy=py+S.W*s+36,Ys=m=>sy+m*s;
+ const Rg=(Yf)=>(x,y,w,h,f,g)=>`${f?`q ${g==null?.88:g} g `:''}${P(X(x))} ${P(842-Yf(y+h))} ${P(w*s)} ${P(h*s)} re ${f?'B Q':'S'}\n`,R=Rg(Yt),R2=Rg(Ys);
+ const ell=(cx,cy,rx,ry)=>{const k=.5523,p=(a,b)=>`${P(X(a))} ${P(842-Yt(b))}`;return `${p(cx+rx,cy)} m ${p(cx+rx,cy-ry*k)} ${p(cx+rx*k,cy-ry)} ${p(cx,cy-ry)} c ${p(cx-rx*k,cy-ry)} ${p(cx-rx,cy-ry*k)} ${p(cx-rx,cy)} c ${p(cx-rx,cy+ry*k)} ${p(cx-rx*k,cy+ry)} ${p(cx,cy+ry)} c ${p(cx+rx*k,cy+ry)} ${p(cx+rx,cy+ry*k)} ${p(cx+rx,cy)} c h S\n`};
+ const label=(cx,cy,ls,rot,aw,ah)=>{ // cx,cy page coords; ls=[text,size,bold]
+  let ln=ls.map(l=>[l[0],Math.min(l[1],(aw-3)/(tw(l[0],1)||1)),l[2]]).filter(l=>l[1]>=3.6);if(!ln.length)return'';
+  const tot0=ln.reduce((a,l)=>a+l[1]*1.25,0),k=Math.min(1,ah/tot0);ln=ln.map(l=>[l[0],l[1]*k,l[2]]).filter(l=>l[1]>=3.6);
+  const tot=ln.reduce((a,l)=>a+l[1]*1.25,0);let c=-tot/2,o='0 g\n';
+  ln.forEach(l=>{c+=l[1]*1.25;const w=tw(l[0],l[1])*(l[2]?1.06:1);o+=rot?pdfT(cx+c-l[1]*.25,cy+w/2,l[0],l[1],l[2],1):pdfT(cx-w/2,cy+c-l[1]*.25,l[0],l[1],l[2])});return o};
+ let o='0 G 0 g\n1.2 w '+R(0,0,S.L,S.W,1)+'0.5 w '+R(S.tO,S.tO,S.L-2*S.tO,S.W-2*S.tO,1,1)+R(0,0,S.L,S.W)+'0.5 w '+R(S.tO,S.tO,S.L-2*S.tO,S.W-2*S.tO);
+ LY.V.forEach(d=>o+='0.5 w '+R(d.x,d.y,d.w,d.h,1));
+ LY.L.forEach(n=>{const r=LY.I[n.id],it=getO(n.obj);let up=99,lf=99;
+  if(it){const[fx,fy,fh]=dm(it),q=ipos(it,r),cx=X(q.x+fx/2),cy=Yt(q.y+fy/2),rot=fy>fx*1.4;up=(q.y-r.y)*s;lf=(q.x-r.x)*s;
+   o+='0.8 w '+(it.t=='c'&&!(it.or||0)?ell(q.x+fx/2,q.y+fy/2,fx/2,fy/2):R(q.x,q.y,fx,fy));
+   o+=label(cx,cy,[[(it.mk||'').toUpperCase(),5.5,0],[(it.name||'').toUpperCase(),8,1],[(it.sub||'').toUpperCase(),5.5,0],[`${r2(fx)} x ${r2(fy)} x ${r2(fh)}`,5.5,0]].filter(l=>l[0]),rot,(rot?fy:fx)*s,(rot?fx:fy)*s)}
+  const wl=String(r2(r.w)),hl=String(r2(r.h));
+  if(up>=8&&tw(wl,6)<r.w*s-2)o+='0 g\n'+pdfT(X(r.x+r.w/2)-tw(wl,6)/2,Yt(r.y)+7,wl,6);
+  if(lf>=8&&tw(hl,6)<r.h*s-2)o+='0 g\n'+pdfT(X(r.x)+7,Yt(r.y+r.h/2)+tw(hl,6)/2,hl,6,0,1)});
+ o+=`0.4 w ${P(X(0))} ${P(842-(py-5))} m ${P(X(S.L))} ${P(842-(py-5))} l S\n`+'0 g\n'+pdfT(X(S.L/2)-tw(S.L+' mm',7)/2,py-8,S.L+' mm',7)+`${P(px-5)} ${P(842-Yt(0))} m ${P(px-5)} ${P(842-Yt(S.W))} l S\n`+pdfT(px-8,Yt(S.W/2)+tw(S.W+' mm',7)/2,S.W+' mm',7,0,1);
+ // side view
+ if(side){o+=pdfT(px,sy-8,'Side view from the front',8,1);o+='1.2 w '+R2(0,0,S.L,S.D)+R2(0,U,S.L,S.foam,1)+'0.5 w '+R2(0,0,S.tO,U,1)+R2(S.L-S.tO,0,S.tO,U,1);
+ LY.V.filter(d=>d.vert).forEach(d=>o+=R2(d.x,0,d.w,U,1));
+ const it=LY.L.filter(n=>n.obj).map(n=>{const t=getO(n.obj),[fx,fy,fh]=dm(t);return{t,x:ipos(t,LY.I[n.id]).x,fx,fh}});
+ it.forEach(a=>{const sh=it.some(b=>b!=a&&b.fh>a.fh&&b.x<a.x+a.fx&&b.x+b.fx>a.x);o+=(sh?'[2 2] 0 d ':'')+'0.8 w '+R2(a.x,U-a.fh,a.fx,a.fh)+(sh?'[] 0 d\n':'');
+  if(!sh)o+='0 g\n'+pdfT(X(a.x+a.fx/2)-tw(r2(a.fh),6)/2,Ys(U-a.fh)-2.5,String(r2(a.fh)),6)+label(X(a.x+a.fx/2),Ys(U-a.fh/2),[[(a.t.name||'').toUpperCase(),7,1]],a.fh>a.fx*1.4,(a.fh>a.fx*1.4?a.fh:a.fx)*s,(a.fh>a.fx*1.4?a.fx:a.fh)*s)});
+ o+='0 g\n'+pdfT(px-8,Ys(S.D/2)+tw(S.D+' mm',7)/2,S.D+' mm',7,0,1)+pdfT(px,Ys(S.D)+12,`Usable depth ${r2(U)} mm above ${S.foam} mm base foam`,7.5)}
+ return{ops:o,bottom:side?Ys(S.D)+14:Yt(S.W)+8,right:px+S.L*s,top:py}}
+function layoutPDF(c,W,H,wantCut){let img=null;
+ if(c){const b=atob(c.toDataURL('image/jpeg',.92).split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);img={u,w:W,h:H}}
+ const ct={};leaves(S.root).forEach(l=>{if(l.obj)ct[l.obj]=(ct[l.obj]||0)+1});
+ const info=`Case interior ${S.L} x ${S.W} x ${S.D} mm | perimeter ${S.tO} mm | inner dividers ${S.tI} mm | base foam ${S.foam} mm | gap ${S.gap} mm`;
+ const ref=(y0,title,f,side)=>{let o='0 g\n'+pdfT(40,y0,title,10,1)+pdfT(40,y0+11,info,7.5);const g=diagOps(40,y0+16,f,side);o+=g.ops;
+  const beside=g.right+24<420;let ix=beside?g.right+24:40,y=beside?g.top+8:g.bottom+16,bot=g.bottom;o+='0 g\n'+pdfT(ix,y,'Items (x = number placed)',9,1);y+=11;
+  for(const it of S.objs){if(y>805){o+=pdfT(ix,y,'...',7.5);break}let t=`${ct[it.id]?'x'+ct[it.id]:'-'}  ${[it.mk,it.name,it.sub].filter(Boolean).join(' ')}  ${it.w}x${it.l}x${it.h}`;if(beside&&tw(t,7.5)>555-ix){while(tw(t,7.5)>555-ix-6&&t.length>12)t=t.slice(0,-1);t+='..'}o+=pdfT(ix,y,t,7.5);y+=10}
+  return{ops:o,bottom:Math.max(bot,y)}};
+ const pages=[];
+ if(wantCut){const cu=cutOps(52);let r=ref(cu.y+24,'Layout reference',.5,false);
+  if(r.bottom>805){pages.push({ops:cu.o});r=ref(50,'Layout reference',.5,false);pages.push({ops:r.ops})}else pages.push({ops:cu.o+r.ops})}
+ else pages.push({ops:pdfT(40,50,'Case divider plan',18,1)+ref(72,'Layout',1,true).ops});
+ if(img){let iw=515,ih=iw*H/W;if(ih>640){ih=640;iw=ih*W/H}pages.push({ops:pdfT(40,50,'Layout (colour)',14,1)+`q ${iw.toFixed(1)} 0 0 ${ih.toFixed(1)} ${(40+(515-iw)/2).toFixed(1)} ${(842-70-ih).toFixed(1)} cm /Im1 Do Q\n`,img})}
+ dlBlob(pdfBuild(pages),'case-layout.pdf')}
 function zoom(d,fit){const z=$('zoom');let v=fit?fitZ():d?+z.value+d:+z.value;v=Math.max(15,Math.min(400,Math.round(v)));z.value=v;$('stage').style.setProperty('--z',v/100)}
 function fitZ(){const w=$('stage').clientWidth||800,t=$('top').getAttribute('viewBox').split(' ').map(Number),q=$('side').getAttribute('viewBox').split(' ').map(Number);
  return Math.min(100,100*innerHeight*.8/(w*t[3]/t[2]+w*q[3]/q[2]+50))}
 $('v_adiv').onchange=e=>{S.adiv=e.target.checked;render()};
 function openExport(){$('x_dims').checked=!!V.dims;$('x_olab').checked=!!V.olab;$('x_slab').checked=!!V.slab;$('x_op').value=V.op*100;$('xdlg').showModal()}
-function exportPNG(){const keep={...V},ks=sel;Object.assign(V,{dims:$('x_dims').checked,olab:$('x_olab').checked,slab:$('x_slab').checked,op:$('x_op').value/100,dl:null});sel={};render();
+function exportPNG(){const pdf=$('x_fmt').value=='pdf',wantCut=$('x_cut').checked,keep={...V},ks=sel;if(pdf&&!$('x_img').checked){layoutPDF(null,0,0,wantCut);$('xdlg').close();return}Object.assign(V,{dims:$('x_dims').checked,olab:$('x_olab').checked,slab:$('x_slab').checked,op:$('x_op').value/100,dl:null});sel={};render();
  const vb=a=>a.getAttribute('viewBox').split(' ').map(Number),ser=a=>[...a.childNodes].filter(n=>n.id!='ov').map(n=>new XMLSerializer().serializeToString(n)).join('');
  const tv=$('top'),sv=$('side'),a=vb(tv),b=vb(sv),inc=$('x_side').checked,W=2400,P=60,iw=W-2*P,th=iw*a[3]/a[2],sh=iw*b[3]/b[2],H=Math.round(P*2+th+(inc?60+sh:0));
  let x=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Barlow Semi Condensed,Arial Narrow,Arial,sans-serif"><rect width="${W}" height="${H}" fill="#0b0c0f"/><svg x="${P}" y="${P}" width="${iw}" height="${th}" viewBox="${a.join(' ')}">${ser(tv)}</svg>`;
  if(inc)x+=`<svg x="${P}" y="${P+th+60}" width="${iw}" height="${sh}" viewBox="${b.join(' ')}">${ser(sv)}</svg>`;
  x+='</svg>';Object.assign(V,keep);sel=ks;renderAll();
- const img=new Image();img.onerror=()=>{console.error('png svg load failed');alert('PNG export failed in this browser')};img.onload=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(img,0,0);c.toBlob(bl=>{const l=document.createElement('a');l.href=URL.createObjectURL(bl);l.download='case-layout.png';l.click()})};
+ const img=new Image();img.onerror=()=>{console.error('png svg load failed');alert('PNG export failed in this browser')};img.onload=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(img,0,0);if(pdf)layoutPDF(c,W,H,wantCut);else c.toBlob(bl=>dlBlob(bl,'case-layout.png'))};
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(x);$('xdlg').close()}
 function sync(){['L','W','D','tO','tI','foam','gap'].forEach(k=>$('f_'+k).value=S[k]);
  const i=PRESETS.findIndex(p=>p[1]==S.L&&p[2]==S.W&&p[3]==S.D);$('preset').value=i<0?'':i;S.adiv=S.adiv!==false;$('v_adiv').checked=S.adiv}
