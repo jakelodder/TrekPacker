@@ -45,15 +45,15 @@ text[data-dim]:hover{fill:var(--ac)}
 .it{display:grid;grid-template-columns:12px 1fr auto;gap:9px;align-items:center;padding:6px 8px;background:#0f1114;border:1px solid transparent;border-radius:6px;cursor:grab;touch-action:none;user-select:none}
 .it.sel{border-color:var(--ac)}.it i{width:12px;height:12px;border-radius:3px}.it small{display:block;color:var(--mu);font-size:11.5px}
 #ghost{position:fixed;transform:translate(-50%,-50%);pointer-events:none;z-index:9;opacity:.8;border:2px solid var(--ac);display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;text-shadow:0 0 3px #000;overflow:hidden;box-shadow:0 10px 28px #000a}
-#note{font-size:13px;margin:6px 2px;color:var(--mu)}#note b{color:var(--fg)}
+.cap{width:calc(var(--z,1)*100%);margin:3px auto 0;padding-left:calc(var(--z,1)*var(--pr,0)*100%);text-align:left;font-size:13px;color:var(--mu)}#stage svg+svg{margin-top:calc(var(--z,1)*var(--pr,0)*-100% + 4px)}#note b{color:var(--fg)}
 h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-spacing:.04em}
 .it b{text-transform:uppercase;letter-spacing:.02em}#ghost{text-transform:uppercase;font-weight:700}
 #c_out table{width:100%;border-collapse:collapse;margin:4px 0 12px}#c_out th,#c_out td{text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--bd);font-variant-numeric:tabular-nums}#c_out th{color:var(--mu);font-weight:600}#c_out h3{margin:10px 0 2px}
-.disc{padding:4px 14px 20px;color:var(--mu);font-size:12px}
+.disc{padding:4px 14px 20px;color:var(--mu);font-size:12px;text-align:center}
 </style></head><body>
 <header><div class="brand"><span class="logo"></span><h1>Case Divider Planner</h1></div>
 <div class="grp"><span>Accent</span><span id="accs" class="grp"></span><input type="color" id="acc"></div>
-<div class="grp"><button onclick="undo()">Undo</button><button onclick="save()">Save</button><button onclick="$('file').click()">Load</button><button onclick="share()">Share link</button><button onclick="openExport()">Export</button><button onclick="openCut()">Cut list</button></div>
+<div class="grp"><button onclick="undo()">Undo</button><button onclick="$('rdlg').showModal()">Reset</button><button onclick="save()">Save</button><button onclick="$('file').click()">Load</button><button onclick="share()">Share link</button><button onclick="openExport()">Export</button><button onclick="openCut()">Cut list</button></div>
 <input id="file" type="file" accept=".json" hidden></header>
 <main><aside>
 <div class="card"><h2>Case interior (mm)</h2>
@@ -79,7 +79,7 @@ h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-s
 <button data-tool="auto">Auto split</button><button data-tool="dv">Even across</button><button data-tool="dh">Even down</button><button data-tool="sel">Select</button><button data-tool="del">Remove</button>
 <span class="grp" style="margin-left:auto"><span>Zoom</span><button onclick="zoom(-10)">−</button><input type="range" id="zoom" min="15" max="400" value="100" oninput="zoom()"><button onclick="zoom(10)">+</button><button onclick="zoom(0,1)">Fit</button></span></div>
 <div class="hint" id="hintbar"></div>
-<div id="stage"><svg id="top"></svg><h3>Side view from the front: tallest solid, others dotted</h3><svg id="side"></svg></div><div id="note"></div>
+<div id="stage"><svg id="top"></svg><svg id="side"></svg><div class="cap">Side view from the front: tallest solid, others dotted</div><div id="note" class="cap"></div></div>
 </section></main>
 <dialog id="dlg"><div class="dg">
 <div><h2>Item library</h2><input type="text" id="q" placeholder="Search…" oninput="libList()" style="width:100%">
@@ -93,6 +93,8 @@ h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-s
 <div class="row" id="n_sw"></div><div class="row"><span>Colour</span><input type="color" id="n_c"></div>
 <div class="row" style="justify-content:flex-end"><button onclick="$('dlg').close()">Cancel</button><button class="on" onclick="addFromDlg()">Add item</button></div></div></div></dialog>
 <footer class="disc">Planning tool only. Dimensions and cut sizes are indicative, so confirm all measurements against your case, items and materials before cutting.</footer>
+<dialog id="rdlg"><h2>Reset layout?</h2><div class="hint" style="margin:0 0 12px">This clears all dividers and items. Your case size and settings are kept, and Undo brings the layout back.</div>
+<div class="row" style="justify-content:flex-end"><button onclick="$('rdlg').close()">Cancel</button><button class="on" onclick="resetAll()">Reset</button></div></dialog>
 <dialog id="cdlg" style="width:min(720px,96vw)"><h2>Cut list</h2>
 <label><span>Divider height (mm). Defaults to depth above the base foam</span><input type="number" id="c_h" oninput="V.ch=+this.value;cutRender()"></label>
 <label><span>Perimeter</span><select id="c_per" onchange="V.per=this.value;cutRender()"><option value="four">Four pieces</option><option value="wrap">Single wrapped strip</option></select></label>
@@ -220,7 +222,7 @@ function items(){const ct={};leaves(S.root).forEach(l=>{if(l.obj)ct[l.obj]=(ct[l
  $('items').innerHTML=S.objs.map(o=>{const[a,b,c]=dm(o),n=ct[o.id]||0;return`<div class="it ${sel.obj==o.id?'sel':''}" onpointerdown="startDrag(event,'${o.id}')"><i style="background:${o.c}"></i><div><b>${esc([o.mk,o.name].filter(Boolean).join(' '))}</b><small>${r2(a)}×${r2(b)}×${r2(c)} mm · ${n?'placed ×'+n:'unplaced'}</small></div><button title="Duplicate" onpointerdown="event.stopPropagation()" onclick="dup('${o.id}')">Duplicate</button></div>`}).join('')||'<div class="hint">No items yet. Add a box or cylinder above.</div>'}
 function sideView(){
  const U=S.D-S.foam,fs=Math.max(S.L,S.W)/45,m=fs*2.5,sv=$('side');
- sv.setAttribute('viewBox',`${-m} ${-m} ${Math.max(1,S.L)+2*m} ${Math.max(1,S.D)+2*m}`);
+ $('stage').style.setProperty('--pr',m/(Math.max(1,S.L)+2*m));sv.setAttribute('viewBox',`${-m} ${-m} ${Math.max(1,S.L)+2*m} ${Math.max(1,S.D)+2*m}`);
  let h=`<rect width="${S.L}" height="${S.D}" rx="2" fill="#101215" stroke="#3b3f48" stroke-width="1.5" vector-effect="non-scaling-stroke"/><rect y="${U}" width="${S.L}" height="${S.foam}" fill="#1a1c21"/>`;
  h+=skin(0,0,S.tO,U)+skin(S.L-S.tO,0,S.tO,U);
  LY.V.filter(d=>d.vert).forEach(d=>h+=`<g opacity=".7">${skin(d.x,0,d.w,U)}</g>`);
@@ -316,6 +318,8 @@ function pv(e){const ov=$('ov');if(!ov||V.drag)return;const t=e.target.dataset,t
  else if(n&&(tl=='dv'||tl=='dh')){const d=tl[1],g=distGroup(n.id,d),R=LY.I[g.top.id],t=S.tI,v=d=='v',sw=((v?R.w:R.h)-(g.k-1)*t)/g.k;
   h=`<rect x="${R.x}" y="${R.y}" width="${R.w}" height="${R.h}" fill="${ACC}" opacity=".1" stroke="${ACC}" stroke-dasharray="4" vector-effect="non-scaling-stroke"/>`;
   for(let i=1;i<g.k;i++){const q=i*sw+(i-1)*t;h+=v?`<rect x="${R.x+q}" y="${R.y}" width="${t}" height="${R.h}" fill="${ACC}" opacity=".6"/>`:`<rect x="${R.x}" y="${R.y+q}" width="${R.w}" height="${t}" fill="${ACC}" opacity=".6"/>`}}
+ else if(tl=='sel'&&n&&!n.d){const r=LY.I[n.id];h=`<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${ACC}" fill-opacity=".16" stroke="${ACC}" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
+ else if(tl=='del'&&t.div){const d=LY.V.find(v=>v.n.id==t.div);if(d)h=`<rect x="${d.x}" y="${d.y}" width="${d.w}" height="${d.h}" fill="${ACC}" fill-opacity=".85" stroke="${ACC}" stroke-width="2" vector-effect="non-scaling-stroke"/>`}
  ov.innerHTML=h}
 $('top').onpointerleave=()=>{const o=$('ov');if(o)o.innerHTML=''};
 $('top').onclick=e=>{const t=e.target.dataset,tl=V.tool;
@@ -435,6 +439,7 @@ function layoutPDF(c,W,H,wantCut){let img=null;
  else pages.push({ops:pdfT(40,50,'Case divider plan',18,1)+ref(72,'Layout',1,true).ops});
  if(img){let iw=515,ih=iw*H/W;if(ih>640){ih=640;iw=ih*W/H}pages.push({ops:pdfT(40,50,'Layout (colour)',14,1)+`q ${iw.toFixed(1)} 0 0 ${ih.toFixed(1)} ${(40+(515-iw)/2).toFixed(1)} ${(842-70-ih).toFixed(1)} cm /Im1 Do Q\n`,img})}
  dlBlob(pdfBuild(pages),'case-layout.pdf')}
+function resetAll(){hist();const k={L:S.L,W:S.W,D:S.D,tO:S.tO,tI:S.tI,foam:S.foam,gap:S.gap,adiv:S.adiv};S=Object.assign(newS(),k);sel={};sync();renderAll();$('rdlg').close()}
 function zoom(d,fit){const z=$('zoom');let v=fit?fitZ():d?+z.value+d:+z.value;v=Math.max(15,Math.min(400,Math.round(v)));z.value=v;$('stage').style.setProperty('--z',v/100)}
 function fitZ(){const w=$('stage').clientWidth||800,t=$('top').getAttribute('viewBox').split(' ').map(Number),q=$('side').getAttribute('viewBox').split(' ').map(Number);
  return Math.min(100,100*innerHeight*.8/(w*t[3]/t[2]+w*q[3]/q[2]+50))}
