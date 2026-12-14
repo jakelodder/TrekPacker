@@ -112,8 +112,9 @@ h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-s
 <div class="row" style="justify-content:flex-end"><button onclick="$('xdlg').close()">Cancel</button><button class="on" onclick="exportPNG()">Export</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id),MIN=5,COLS=['#b5303a','#c25e1f','#9a7b12','#1f7a6d','#2f5f8a','#5b3f8c','#6b7482','#2b2f36'];
-// Approximate interior sizes in mm [name, L, W, D]. Check against manufacturer specs and edit freely.
-const PRESETS=[['Pelican 1450',375,251,155],['Pelican 1510',502,302,194],['Pelican 1560',559,356,229],['Nanuk 935',567,356,228]];
+// Interior sizes in mm: [name, length, width (front to back), depth (height), group].
+// Pelican sizes are from the supplied specification list. Nanuk 935 is approximate, so check it and add more as needed.
+const PRESETS=[["Pelican 1500",430,280,160,"Pelican Protector"],["Pelican 1510",502,279,193,"Pelican Protector"],["Pelican 1550",473,360,196,"Pelican Protector"],["Pelican 1560",506,380,229,"Pelican Protector"],["Pelican 1600",546,420,203,"Pelican Protector"],["Pelican 1610",551,422,268,"Pelican Protector"],["Pelican 1620",546,417,319,"Pelican Protector"],["Pelican 1630",704,533,394,"Pelican Protector"],["Pelican 1650",722,442,270,"Pelican Protector"],["Pelican 1660",716,502,448,"Pelican Protector"],["Pelican 1670",714,419,233,"Pelican Protector"],["Pelican 1700",991,432,178,"Pelican Protector"],["Pelican 1720",1062,345,135,"Pelican Protector"],["Pelican 1485 Air",450,258,156,"Pelican Air"],["Pelican 1525 Air",520,287,171,"Pelican Air"],["Pelican 1535 Air",517,284,183,"Pelican Air"],["Pelican 1555 Air",584,373,190,"Pelican Air"],["Pelican 1605 Air",660,355,213,"Pelican Air"],["Pelican 1607 Air",535,402,295,"Pelican Air"],["Pelican 1615 Air",751,393,238,"Pelican Air"],["Pelican 1626 Air",715,358,298,"Pelican Air"],["Pelican 1637 Air",595,446,337,"Pelican Air"],["Pelican 1646 Air",814,403,341,"Pelican Air"],["Pelican 1745 Air",1118,426,202,"Pelican Air"],["Pelican 1755 Air",1397,356,203,"Pelican Air"],["Pelican iM2050",240,190,110,"Pelican Storm"],["Pelican iM2100",330,230,150,"Pelican Storm"],["Pelican iM2200",380,270,150,"Pelican Storm"],["Pelican iM2300",430,300,160,"Pelican Storm"],["Pelican iM2400",457,330,170,"Pelican Storm"],["Pelican iM2435",445,165,394,"Pelican Storm"],["Pelican iM2450",457,330,213,"Pelican Storm"],["Pelican iM2500",521,292,183,"Pelican Storm"],["Pelican iM2600",508,356,196,"Pelican Storm"],["Pelican iM2620",508,356,254,"Pelican Storm"],["Pelican iM2700",559,432,203,"Pelican Storm"],["Pelican iM2720",559,432,254,"Pelican Storm"],["Pelican iM2750",559,432,323,"Pelican Storm"],["Pelican iM2875",572,536,290,"Pelican Storm"],["Pelican iM2950",737,457,267,"Pelican Storm"],["Pelican iM2975",737,457,350,"Pelican Storm"],["Pelican iM3075",762,533,445,"Pelican Storm"],["Pelican iM3100",930,360,150,"Pelican Storm"],["Pelican iM3200",1120,360,150,"Pelican Storm"],["Pelican iM3300",1280,360,150,"Pelican Storm"],["Nanuk 935",567,356,228,"Nanuk"]];
 // Item library: drop an item-library.json next to this file (array of {mk,n,sub,cat,t,w,l,h,c}). mk=secondary label (manufacturer), n=primary label (model or focal length), sub=lower label (extra info),
 // cat=type (camera, lens, monitor, switcher, other), t='b' box or 'c' cylinder, w/l/h in mm (cylinder: w=diameter, h=length), c=hex colour.
 let LIB=[{mk:'Sample',n:'Mirrorless body',sub:'',cat:'camera',t:'b',w:130,l:75,h:100,c:'#2f5f8a'},{mk:'Sample',n:'50mm prime',sub:'F1.8',cat:'lens',t:'c',w:75,l:75,h:90,c:'#1f7a6d'}];
@@ -345,8 +346,8 @@ document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{V.tool=b.data
 ['L','W','D','tO','tI','foam','gap'].forEach(k=>$('f_'+k).oninput=e=>{S[k]=Math.max(0,+e.target.value||0);if('LWD'.includes(k))$('preset').value='';render()});
 ['dims','olab','slab','auto'].forEach(k=>$('v_'+k).onchange=e=>{V[k]=e.target.checked;render()});
 $('v_op').oninput=e=>{V.op=e.target.value/100;render()};
-PRESETS.forEach((p,i)=>$('preset').add(new Option(p[0],i)));
-$('preset').onchange=e=>{const p=PRESETS[e.target.value];if(p){hist();[S.L,S.W,S.D]=p.slice(1);sync();render()}};
+{const gr={};PRESETS.forEach((p,i)=>{if(!gr[p[4]]){gr[p[4]]=document.createElement('optgroup');gr[p[4]].label=p[4];$('preset').appendChild(gr[p[4]])}gr[p[4]].appendChild(new Option(p[0],i))})}
+$('preset').onchange=e=>{const p=PRESETS[e.target.value];if(p){hist();[S.L,S.W,S.D]=p.slice(1,4);sync();render()}};
 const CATS={camera:'Cameras',lens:'Lenses',monitor:'Monitors',switcher:'Switchers',other:'Other'};
 function fillLib(){const u=k=>[...new Set(LIB.map(x=>x[k]).filter(Boolean))].sort();
  $('lm').innerHTML='<option value="">All manufacturers</option>'+u('mk').map(m=>`<option>${esc(m)}</option>`).join('');
@@ -471,5 +472,5 @@ addEventListener('keydown',e=>{const a=document.activeElement,ty=/INPUT|SELECT|T
   if(sel.div){e.preventDefault();hist();merge(sel.div);sel={};renderAll()}else if(sel.inst){e.preventDefault();toStore()}}});
 addEventListener('keyup',e=>{if(e.key=='Alt'||e.key=='Shift'){V.flip=e.altKey||e.shiftKey;if(lastPE)pv(lastPE)}});
 (function init(){let s=null;try{const m=location.hash.match(/d=([\w-]+)/);s=m?dec(m[1]):JSON.parse(localStorage.cdp)}catch(e){}
- S=s&&s.root?s:newS();if(!s||!s.root)[S.L,S.W,S.D]=PRESETS[1].slice(1);fillLib();sync();setAcc(ACC);renderAll();zoom(0,1)})();
+ S=s&&s.root?s:newS();if(!s||!s.root)[S.L,S.W,S.D]=PRESETS.find(p=>p[0]=='Pelican 1510').slice(1,4);fillLib();sync();setAcc(ACC);renderAll();zoom(0,1)})();
 </script></body></html>
