@@ -8,8 +8,13 @@ No build step, no dependencies. Just `index.html`.
 
 ## Features
 
+**Tabs**
+- Each tab is a separate case with its own size, dividers and layout. Add a tab, duplicate one (handy for trying alternatives), double-click a tab to rename it, or close it with the ×. Closing a tab that has a layout asks first.
+- Your item list is shared across every tab, so one camera or lens is defined once and can be placed in any case. The list shows how many are placed in the current tab and whether they're used in other tabs.
+- Undo and redo cover the whole app, including tabs, and switch back to the tab where the change happened.
+
 **Case**
-- Presets for common Pelican and Nanuk models, plus custom internal dimensions (L × W × D) below the dropdown.
+- Presets for Pelican Protector, Air and Storm cases and a Nanuk model, grouped by series, plus custom internal dimensions (L × W × D) below the dropdown.
 - Separate thickness for outer (perimeter) and inner dividers, and base foam depth.
 
 **Dividers**
@@ -39,9 +44,11 @@ No build step, no dependencies. Just `index.html`.
 - **Export:** a PNG image or an A4 PDF.
   - **PNG:** the coloured top view and, optionally, the side view, with your choice of dimensions, labels and opacity.
   - **PDF:** the cut list first, followed by a small, ink-friendly line drawing of the plan (with dimensions and an items list) as a reference, kept on the same page when it fits. Without the cut list, the PDF is a full-size drawing with the side view. You can add the full-colour image as an extra page.
-- **Save / Load:** export and import the layout as a JSON file.
-- **Share link:** copies a URL with the whole layout encoded in it.
-- The layout autosaves in the browser.
+- **Save / Load:** export the current tab (with the items it uses) as a JSON file. Loading a file adds it as a new tab.
+- **Reset:** clears the dividers and placed items in the current tab but keeps its case settings and your item library. Undo brings the layout back.
+- **Share link:** copies a URL with the current tab (and its items) encoded in it. Opening a link adds a new tab, so it never overwrites the viewer's own work.
+- Your tabs and item library autosave in the browser. Earlier single-project saves are converted into the first tab automatically.
+- Export PNG, PDF, CSV and file names use the current tab's name.
 
 ## Cut list
 
@@ -107,7 +114,7 @@ Place `item-library.json` next to `index.html`. It is an array of objects:
 
 ## Notes
 
-- Case preset dimensions are approximate. Check them against the manufacturer's specs and edit the `PRESETS` array at the top of the script.
+- Pelican presets (Protector, Air and Storm series) come from a supplied internal-dimensions list. Nanuk 935 is approximate. Check every preset against the manufacturer's specs, and edit or add to the `PRESETS` array at the top of the script.
 - Items keep one orientation per item, shared by every copy of it in the case.
 - PNG export uses a system font, since the web font isn't embedded in the image.
 
