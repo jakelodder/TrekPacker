@@ -50,11 +50,16 @@ h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-s
 .it b{text-transform:uppercase;letter-spacing:.02em}#ghost{text-transform:uppercase;font-weight:700}
 #c_out table{width:100%;border-collapse:collapse;margin:4px 0 12px}#c_out th,#c_out td{text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--bd);font-variant-numeric:tabular-nums}#c_out th{color:var(--mu);font-weight:600}#c_out h3{margin:10px 0 2px}
 .disc{padding:4px 14px 20px;color:var(--mu);font-size:12px;text-align:center}
+.sbar{background:#1b1e24;border-bottom:1px solid var(--ac);padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sbar span{margin-right:auto}.sbar[hidden]{display:none}
+#tabbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 14px 0}#tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{display:flex;align-items:center;gap:8px;padding:5px 8px 5px 12px;background:#14161a;border:1px solid var(--bd);border-radius:8px;cursor:pointer;user-select:none}
+.tab.on{border-color:var(--ac);background:#1b1e24}.tab b{font-weight:600}.tab i{font-style:normal;color:var(--mu);padding:0 5px;border-radius:4px}.tab i:hover{background:#30343c;color:var(--fg)}.tab input{width:130px}
 </style></head><body>
 <header><div class="brand"><span class="logo"></span><h1>Case Divider Planner</h1></div>
 <div class="grp"><span>Accent</span><span id="accs" class="grp"></span><input type="color" id="acc"></div>
 <div class="grp"><button onclick="undo()">Undo</button><button onclick="$('rdlg').showModal()">Reset</button><button onclick="save()">Save</button><button onclick="$('file').click()">Load</button><button onclick="share()">Share link</button><button onclick="openExport()">Export</button><button onclick="openCut()">Cut list</button></div>
 <input id="file" type="file" accept=".json" hidden></header>
+<div id="tabbar"><div id="tabs"></div><button onclick="addTab()" title="Add a tab for another case">+ New tab</button><button onclick="dupTab()" title="Copy this tab's layout">Duplicate tab</button></div>
 <main><aside>
 <div class="card"><h2>Case interior (mm)</h2>
 <label>Preset <select id="preset"><option value="">Choose a preset…</option></select></label>
@@ -93,7 +98,8 @@ h3{font-size:12.5px;color:var(--mu);margin:14px 2px 4px;font-weight:600;letter-s
 <div class="row" id="n_sw"></div><div class="row"><span>Colour</span><input type="color" id="n_c"></div>
 <div class="row" style="justify-content:flex-end"><button onclick="$('dlg').close()">Cancel</button><button class="on" onclick="addFromDlg()">Add item</button></div></div></div></dialog>
 <footer class="disc">Planning tool only. Dimensions and cut sizes are indicative, so confirm all measurements against your case, items and materials before cutting.</footer>
-<dialog id="rdlg"><h2>Reset layout?</h2><div class="hint" style="margin:0 0 12px">This clears all dividers and items. Your case size and settings are kept, and Undo brings the layout back.</div>
+<dialog id="kdlg"><h2 id="k_t"></h2><div class="hint" id="k_m" style="margin:0 0 12px"></div><div class="row" style="justify-content:flex-end"><button onclick="$('kdlg').close()">Cancel</button><button class="on" id="k_ok"></button></div></dialog>
+<dialog id="rdlg"><h2>Reset layout?</h2><div class="hint" style="margin:0 0 12px">This clears all dividers and placed items in this tab. Your item library and case settings are kept, and Undo brings the layout back.</div>
 <div class="row" style="justify-content:flex-end"><button onclick="$('rdlg').close()">Cancel</button><button class="on" onclick="resetAll()">Reset</button></div></dialog>
 <dialog id="cdlg" style="width:min(720px,96vw)"><h2>Cut list</h2>
 <label><span>Divider height (mm). Defaults to depth above the base foam</span><input type="number" id="c_h" oninput="V.ch=+this.value;cutRender()"></label>
@@ -118,18 +124,24 @@ const PRESETS=[["Pelican 1500",430,280,160,"Pelican Protector"],["Pelican 1510",
 // Item library: drop an item-library.json next to this file (array of {mk,n,sub,cat,t,w,l,h,c}). mk=secondary label (manufacturer), n=primary label (model or focal length), sub=lower label (extra info),
 // cat=type (camera, lens, monitor, switcher, other), t='b' box or 'c' cylinder, w/l/h in mm (cylinder: w=diameter, h=length), c=hex colour.
 let LIB=[{mk:'Sample',n:'Mirrorless body',sub:'',cat:'camera',t:'b',w:130,l:75,h:100,c:'#2f5f8a'},{mk:'Sample',n:'50mm prime',sub:'F1.8',cat:'lens',t:'c',w:75,l:75,h:90,c:'#1f7a6d'}];
-let S,H=[],sel={},LY,V={dims:1,olab:1,slab:1,op:.85,auto:1,tool:'auto'};
+let S,H=[],TABS=[],ITEMS=[],CUR=0,sel={},LY,V={dims:1,olab:1,slab:1,op:.85,auto:1,tool:'auto'};
 const uid=()=>'i'+Math.random().toString(36).slice(2,8);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const newS=()=>({L:502,W:302,D:194,tO:10,tI:6,foam:25,gap:3,root:{id:uid(),obj:null,label:''},objs:[]});
+const newS=()=>({id:uid(),name:'Case',L:502,W:302,D:194,tO:10,tI:6,foam:25,gap:3,root:{id:uid(),obj:null,label:''},objs:ITEMS});
 const leaves=n=>n.d?[...leaves(n.a),...leaves(n.b)]:[n];
 const findNode=(id,n=S.root)=>n.id==id?n:n.d?findNode(id,n.a)||findNode(id,n.b):null;
 const path=(n,id,p=[])=>n.id==id?p:n.d?path(n.a,id,[...p,[n,'a']])||path(n.b,id,[...p,[n,'b']]):null;
 const cur=()=>S.objs.find(o=>o.id==sel.obj);
 const getO=id=>S.objs.find(o=>o.id==id);
-let RD=[];const hist=()=>{H.push(JSON.stringify(S));RD=[];if(H.length>60)H.shift()};
-function undo(){if(H.length){RD.push(JSON.stringify(S));S=JSON.parse(H.pop());sel={};sync();renderAll()}}
-function redo(){if(RD.length){H.push(JSON.stringify(S));S=JSON.parse(RD.pop());sel={};sync();renderAll()}}
+const bare=t=>{const o={...t};delete o.objs;return o};
+const snap=()=>JSON.stringify({cur:CUR,tabs:TABS.map(bare),items:ITEMS});
+const usedItems=t=>ITEMS.filter(o=>leaves(t.root).some(l=>l.obj==o.id));
+const fb=()=>(S.name||'case').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'case';
+let RD=[];const hist=()=>{H.push(snap());RD=[];if(H.length>60)H.shift()};
+function scrub(){const ids=new Set(ITEMS.map(o=>o.id));TABS.forEach(t=>leaves(t.root).forEach(l=>{if(l.obj&&!ids.has(l.obj))l.obj=null}))}
+function loadApp(o){ITEMS.length=0;ITEMS.push(...(o.items||[]));TABS=o.tabs.map(t=>Object.assign(t,{objs:ITEMS}));CUR=Math.max(0,Math.min(o.cur||0,TABS.length-1));S=TABS[CUR];sel={};scrub()}
+function undo(){if(H.length){RD.push(snap());loadApp(JSON.parse(H.pop()));sync();renderAll()}}
+function redo(){if(RD.length){H.push(snap());loadApp(JSON.parse(RD.pop()));sync();renderAll()}}
 // footprint x, footprint y, height for an item given orientation
 function ipos(o,r){const[fx,fy]=dm(o);return{x:r.x+(r.w-fx)/2,y:r.y+(r.h-fy)/2}}
 function dm(o){const[a,b,c]=[o.w,o.l,o.h];let r=[[a,b,c],[a,c,b],[b,c,a]][o.or||0];return o.sp?[r[1],r[0],r[2]]:r}
@@ -218,9 +230,10 @@ function render(){
  svg.innerHTML=h+'<g id="ov" pointer-events="none"></g>';
  items();sideView();$('hintbar').textContent=HINTS[V.tool]+' Click a divider to select it (Delete removes it); double-click to snug it up to its item plus the gap.';
  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool==V.tool));
- try{localStorage.cdp=JSON.stringify(S)}catch(e){}}
+ try{localStorage.cdp2=snap()}catch(e){}}
+const oth=id=>{const k=TABS.filter(t=>t!==S&&leaves(t.root).some(l=>l.obj==id)).length;return k?` · +${k} other tab${k>1?'s':''}`:''};
 function items(){const ct={};leaves(S.root).forEach(l=>{if(l.obj)ct[l.obj]=(ct[l.obj]||0)+1});
- $('items').innerHTML=S.objs.map(o=>{const[a,b,c]=dm(o),n=ct[o.id]||0;return`<div class="it ${sel.obj==o.id?'sel':''}" onpointerdown="startDrag(event,'${o.id}')"><i style="background:${o.c}"></i><div><b>${esc([o.mk,o.name].filter(Boolean).join(' '))}</b><small>${r2(a)}×${r2(b)}×${r2(c)} mm · ${n?'placed ×'+n:'unplaced'}</small></div><button title="Duplicate" onpointerdown="event.stopPropagation()" onclick="dup('${o.id}')">Duplicate</button></div>`}).join('')||'<div class="hint">No items yet. Add a box or cylinder above.</div>'}
+ $('items').innerHTML=S.objs.map(o=>{const[a,b,c]=dm(o),n=ct[o.id]||0;return`<div class="it ${sel.obj==o.id?'sel':''}" onpointerdown="startDrag(event,'${o.id}')"><i style="background:${o.c}"></i><div><b>${esc([o.mk,o.name].filter(Boolean).join(' '))}</b><small>${r2(a)}×${r2(b)}×${r2(c)} mm · ${n?'placed ×'+n:'unplaced'}${oth(o.id)}</small></div><button title="Duplicate" onpointerdown="event.stopPropagation()" onclick="dup('${o.id}')">Duplicate</button></div>`}).join('')||'<div class="hint">No items yet. Add a box or cylinder above.</div>'}
 function sideView(){
  const U=S.D-S.foam,fs=Math.max(S.L,S.W)/45,m=fs*2.5,sv=$('side');
  $('stage').style.setProperty('--pr',m/(Math.max(1,S.L)+2*m));sv.setAttribute('viewBox',`${-m} ${-m} ${Math.max(1,S.L)+2*m} ${Math.max(1,S.D)+2*m}`);
@@ -254,7 +267,7 @@ function panel(){
   <div class="row"><button onclick="dup()">Duplicate</button><button onclick="toStore()">${sel.inst?'Remove from section':'Unplace all'}</button><button onclick="delObj()">Delete item</button></div></div>`}
  $('panel').innerHTML=h;fph()}
 function fph(){const o=cur(),e=$('fph');if(o&&e){const[fx,fy,fh]=dm(o);e.textContent=`Footprint ${r2(fx)}×${r2(fy)}, height ${r2(fh)} mm`}}
-const renderAll=()=>{render();panel()};
+const renderAll=()=>{drawTabs();render();panel()};
 // ---------- item actions
 function addObj(t,d){hist();const o=Object.assign({id:uid(),mk:'',sub:'',name:t=='c'?'Cylinder':'Box',t,w:t=='c'?60:100,l:t=='c'?60:60,h:t=='c'?100:40,c:COLS[S.objs.length%7],or:0,sp:0},d||{});
  S.objs.push(o);sel={obj:o.id};renderAll()}
@@ -264,7 +277,7 @@ function rot(k){const o=cur();hist();o[k]=k=='or'?((o.or||0)+1)%3:o.sp?0:1;refit
 function setLeaf(v){const n=findNode(sel.leaf);if(n){hist();n.label=v;render()}}
 function dup(id){const o={...getO(id||sel.obj)};o.id=uid();o.name+=' copy';hist();S.objs.push(o);sel={obj:o.id};renderAll()}
 function toStore(){hist();leaves(S.root).forEach(l=>{if(l.obj==sel.obj&&(!sel.inst||l.id==sel.inst))l.obj=null});sel={obj:sel.obj};renderAll()}
-function delObj(){hist();leaves(S.root).forEach(l=>{if(l.obj==sel.obj)l.obj=null});S.objs=S.objs.filter(o=>o.id!=sel.obj);sel={};renderAll()}
+function delObj(){const id=sel.obj;if(!id)return;hist();TABS.forEach(t=>leaves(t.root).forEach(l=>{if(l.obj==id)l.obj=null}));const i=ITEMS.findIndex(o=>o.id==id);if(i>=0)ITEMS.splice(i,1);sel={};renderAll()}
 function occGeom(lf,p){const r=LY.I[lf.id],o=getO(lf.obj),q=ipos(o,r),[fx,fy]=dm(o),cx=q.x+fx/2,cy=q.y+fy/2,
  vert=Math.abs((p.x-cx)/(fx/2+S.gap))>Math.abs((p.y-cy)/(fy/2+S.gap)),before=vert?p.x<cx:p.y<cy;
  return{vert,before,x:vert&&!before?cx:r.x,y:!vert&&!before?cy:r.y,w:vert?(before?cx-r.x:r.x+r.w-cx):r.w,h:vert?r.h:(before?cy-r.y:r.y+r.h-cy)}}
@@ -376,7 +389,7 @@ function cutRender(){const c=cutData(),tb=a=>`<table><tr><th>Piece</th><th>Qty</
 function cutText(){const c=cutData(),row=a=>a.map(v=>/[",\n]/.test(v)?`"${v}"`:v).join(','),L=[row(['Section','Piece','Qty','Length (mm)','Height (mm)','Thickness (mm)'])];
  c.perim.forEach(x=>L.push(row(['Perimeter',x.name,x.q,x.len,x.h,x.t])));c.inner.forEach(x=>L.push(row(['Inner dividers',x.name,x.q,x.len,x.h,x.t])));if(c.note)L.push(row(['Note',c.note]));L.push(row(['Disclaimer',DISC]));return L.join('\n')}
 function openCut(){$('c_h').value=r2(V.ch>0?V.ch:S.D-S.foam);$('c_per').value=V.per||'four';cutRender();$('cdlg').showModal()}
-function cutCSV(){dlBlob(new Blob([cutText()],{type:'text/csv'}),'cut-list.csv')}
+function cutCSV(){dlBlob(new Blob([cutText()],{type:'text/csv'}),fb()+'-cut-list.csv')}
 function cutCopy(){const t=cutText();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('Cut list copied'),()=>prompt('Copy this CSV',t))}
 // ---- minimal PDF writer (A4, Helvetica, JPEG images): no libraries needed
 const pdfT=(x,y,t,sz,b,rot)=>`BT /F${b?2:1} ${sz} Tf ${rot?`0 1 -1 0 ${x.toFixed(1)} ${(842-y).toFixed(1)} Tm`:`${x.toFixed(1)} ${(842-y).toFixed(1)} Td`} (${String(t).replace(/[\\()]/g,m=>'\\'+m)}) Tj ET\n`;
@@ -393,7 +406,7 @@ function pdfBuild(pages){const enc=t=>{const a=new Uint8Array(t.length);for(let 
   p.img?obj(iid,[`<</Type/XObject/Subtype/Image/Width ${p.img.w}/Height ${p.img.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${p.img.u.length}>>\nstream\n`,p.img.u,'\nendstream']):obj(iid,['null'])});
  const xr=len;push(enc(`xref\n0 ${N+1}\n0000000000 65535 f \n`+off.slice(1,N+1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<</Size ${N+1}/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`));
  return new Blob(parts,{type:'application/pdf'})}
-function cutOps(y){const c=cutData();let o=pdfT(40,y,'Cut list',16,1);y+=18;o+=pdfT(40,y,`Divider height ${c.U} mm. All sizes in mm.`,9);y+=24;
+function cutOps(y){const c=cutData();let o=pdfT(40,y,'Cut list: '+S.name,16,1);y+=18;o+=pdfT(40,y,`Divider height ${c.U} mm. All sizes in mm.`,9);y+=24;
  const tbl=(title,rows)=>{o+=pdfT(40,y,title,11,1);y+=16;[['Piece',40],['Qty',300],['Length',350],['Height',410],['Thickness',470]].forEach(([h,x])=>o+=pdfT(x,y,h,9,1));y+=5;o+=`0.6 w 40 ${(842-y).toFixed(1)} m 555 ${(842-y).toFixed(1)} l S\n`;y+=12;
   rows.forEach(r=>{[[r.name,40],[r.q,300],[r.len,350],[r.h,410],[r.t,470]].forEach(([v,x])=>o+=pdfT(x,y,v,10));y+=15});y+=12};
  tbl('Perimeter',c.perim);tbl(`Inner dividers (${c.n} pieces)`,c.inner);
@@ -432,15 +445,29 @@ function layoutPDF(c,W,H,wantCut){let img=null;
  const info=`Case interior ${S.L} x ${S.W} x ${S.D} mm | perimeter ${S.tO} mm | inner dividers ${S.tI} mm | base foam ${S.foam} mm | gap ${S.gap} mm`;
  const ref=(y0,title,f,side)=>{let o='0 g\n'+pdfT(40,y0,title,10,1)+pdfT(40,y0+11,info,7.5);const g=diagOps(40,y0+16,f,side);o+=g.ops;
   const beside=g.right+24<420;let ix=beside?g.right+24:40,y=beside?g.top+8:g.bottom+16,bot=g.bottom;o+='0 g\n'+pdfT(ix,y,'Items (x = number placed)',9,1);y+=11;
-  for(const it of S.objs){if(y>805){o+=pdfT(ix,y,'...',7.5);break}let t=`${ct[it.id]?'x'+ct[it.id]:'-'}  ${[it.mk,it.name,it.sub].filter(Boolean).join(' ')}  ${it.w}x${it.l}x${it.h}`;if(beside&&tw(t,7.5)>555-ix){while(tw(t,7.5)>555-ix-6&&t.length>12)t=t.slice(0,-1);t+='..'}o+=pdfT(ix,y,t,7.5);y+=10}
+  for(const it of usedItems(S)){if(y>805){o+=pdfT(ix,y,'...',7.5);break}let t=`${ct[it.id]?'x'+ct[it.id]:'-'}  ${[it.mk,it.name,it.sub].filter(Boolean).join(' ')}  ${it.w}x${it.l}x${it.h}`;if(beside&&tw(t,7.5)>555-ix){while(tw(t,7.5)>555-ix-6&&t.length>12)t=t.slice(0,-1);t+='..'}o+=pdfT(ix,y,t,7.5);y+=10}
   return{ops:o,bottom:Math.max(bot,y)}};
  const pages=[];
  if(wantCut){const cu=cutOps(52);let r=ref(cu.y+24,'Layout reference',.5,false);
   if(r.bottom>805){pages.push({ops:cu.o});r=ref(50,'Layout reference',.5,false);pages.push({ops:r.ops})}else pages.push({ops:cu.o+r.ops})}
- else pages.push({ops:pdfT(40,50,'Case divider plan',18,1)+ref(72,'Layout',1,true).ops});
+ else pages.push({ops:pdfT(40,50,S.name,18,1)+ref(72,'Layout',1,true).ops});
  if(img){let iw=515,ih=iw*H/W;if(ih>640){ih=640;iw=ih*W/H}pages.push({ops:pdfT(40,50,'Layout (colour)',14,1)+`q ${iw.toFixed(1)} 0 0 ${ih.toFixed(1)} ${(40+(515-iw)/2).toFixed(1)} ${(842-70-ih).toFixed(1)} cm /Im1 Do Q\n`,img})}
- dlBlob(pdfBuild(pages),'case-layout.pdf')}
-function resetAll(){hist();const k={L:S.L,W:S.W,D:S.D,tO:S.tO,tI:S.tI,foam:S.foam,gap:S.gap,adiv:S.adiv};S=Object.assign(newS(),k);sel={};sync();renderAll();$('rdlg').close()}
+ dlBlob(pdfBuild(pages),fb()+'.pdf')}
+function resetAll(){hist();S.root={id:uid(),obj:null,label:''};sel={};sync();renderAll();$('rdlg').close()}
+const DEF=()=>PRESETS.find(p=>p[0]=='Pelican 1510').slice(1,4);
+function drawTabs(){$('tabs').innerHTML=TABS.map((t,i)=>`<div class="tab ${i==CUR?'on':''}" onclick="goTab(${i})" ondblclick="renTab(${i})"><b id="tn${i}">${esc(t.name)}</b>${TABS.length>1?`<i title="Close tab" onclick="event.stopPropagation();closeTab(${i})">×</i>`:''}</div>`).join('')}
+function swTab(){S=TABS[CUR];sel={};V.ch=null;V.dl=null;sync();renderAll();zoom(0,1)}
+function goTab(i){if(i==CUR||!TABS[i])return;CUR=i;swTab()}
+function addTab(){hist();const t=newS();t.name='Case '+(TABS.length+1);[t.L,t.W,t.D]=DEF();TABS.push(t);CUR=TABS.length-1;swTab()}
+function dupTab(){hist();const t=JSON.parse(JSON.stringify(bare(S)));t.id=uid();t.name=S.name+' copy';t.objs=ITEMS;TABS.splice(CUR+1,0,t);CUR++;swTab()}
+function ask(t,m,ok,fn){$('k_t').textContent=t;$('k_m').textContent=m;$('k_ok').textContent=ok;$('k_ok').onclick=()=>{$('kdlg').close();fn()};$('kdlg').showModal()}
+function closeTab(i){const t=TABS[i];if(TABS.length<2)return;if(!t.root.d&&!t.root.obj)return doClose(i);ask(`Close "${t.name}"?`,'This removes the tab and its layout. Your item library is kept, and Undo brings the tab back.','Close tab',()=>doClose(i))}
+function doClose(i){hist();TABS.splice(i,1);if(i<CUR)CUR--;else if(i==CUR)CUR=Math.min(i,TABS.length-1);swTab()}
+function renTab(i){const b=$('tn'+i);if(!b)return;b.innerHTML=`<input type="text" value="${esc(TABS[i].name)}">`;const q=b.firstChild;q.focus();q.select();q.onclick=q.ondblclick=e=>e.stopPropagation();
+ q.onblur=()=>{const v=q.value.trim();if(v&&v!=TABS[i].name){hist();TABS[i].name=v}drawTabs();render()};q.onkeydown=e=>{if(e.key=='Enter')q.blur();if(e.key=='Escape'){q.value=TABS[i].name;q.blur()}}}
+function addImported(o){const t=o.tab||o,its=o.items||o.objs||[];hist();its.forEach(i=>{if(!getO(i.id))ITEMS.push(i)});
+ const nt=Object.assign({name:'Imported'},t,{id:uid()});delete nt.objs;nt.objs=ITEMS;
+ if(TABS.length==1&&!S.root.d&&!S.root.obj)TABS[0]=nt;else TABS.push(nt);CUR=TABS.indexOf(nt);swTab()}
 function zoom(d,fit){const z=$('zoom');let v=fit?fitZ():d?+z.value+d:+z.value;v=Math.max(15,Math.min(400,Math.round(v)));z.value=v;$('stage').style.setProperty('--z',v/100)}
 function fitZ(){const w=$('stage').clientWidth||800,t=$('top').getAttribute('viewBox').split(' ').map(Number),q=$('side').getAttribute('viewBox').split(' ').map(Number);
  return Math.min(100,100*innerHeight*.8/(w*t[3]/t[2]+w*q[3]/q[2]+50))}
@@ -452,17 +479,17 @@ function exportPNG(){const pdf=$('x_fmt').value=='pdf',wantCut=$('x_cut').checke
  let x=`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Barlow Semi Condensed,Arial Narrow,Arial,sans-serif"><rect width="${W}" height="${H}" fill="#0b0c0f"/><svg x="${P}" y="${P}" width="${iw}" height="${th}" viewBox="${a.join(' ')}">${ser(tv)}</svg>`;
  if(inc)x+=`<svg x="${P}" y="${P+th+60}" width="${iw}" height="${sh}" viewBox="${b.join(' ')}">${ser(sv)}</svg>`;
  x+='</svg>';Object.assign(V,keep);sel=ks;renderAll();
- const img=new Image();img.onerror=()=>{console.error('png svg load failed');alert('PNG export failed in this browser')};img.onload=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(img,0,0);if(pdf)layoutPDF(c,W,H,wantCut);else c.toBlob(bl=>dlBlob(bl,'case-layout.png'))};
+ const img=new Image();img.onerror=()=>{console.error('png svg load failed');alert('PNG export failed in this browser')};img.onload=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').drawImage(img,0,0);if(pdf)layoutPDF(c,W,H,wantCut);else c.toBlob(bl=>dlBlob(bl,fb()+'.png'))};
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(x);$('xdlg').close()}
 function sync(){['L','W','D','tO','tI','foam','gap'].forEach(k=>$('f_'+k).value=S[k]);
  const i=PRESETS.findIndex(p=>p[1]==S.L&&p[2]==S.W&&p[3]==S.D);$('preset').value=i<0?'':i;S.adiv=S.adiv!==false;$('v_adiv').checked=S.adiv}
-const enc=()=>btoa(unescape(encodeURIComponent(JSON.stringify(S)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const enc=()=>btoa(unescape(encodeURIComponent(JSON.stringify({tab:bare(S),items:usedItems(S)})))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
-function share(){const u=location.href.split('#')[0]+'#d='+enc();history.replaceState(null,'',u);
+function share(){const u=location.href.split('#')[0]+'#d='+enc();
  (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>alert('Link copied'),()=>prompt('Copy this link',u))}
-function save(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='case-layout.json';a.click()}
+function save(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({v:2,tab:bare(S),items:usedItems(S)},null,1)],{type:'application/json'}));a.download=fb()+'.json';a.click()}
 $('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
- r.onload=()=>{try{const s=JSON.parse(r.result);if(!s.root)throw 0;hist();S=s;sel={};sync();renderAll()}catch(x){alert('That file is not a case layout.')}};r.readAsText(f);e.target.value=''};
+ r.onload=()=>{try{const o=JSON.parse(r.result);if(!(o.tab||o).root)throw 0;addImported(o)}catch(x){alert('That file is not a case layout.')}};r.readAsText(f);e.target.value=''};
 fetch('item-library.json').then(r=>r.ok?r.json():0).then(j=>{if(Array.isArray(j)){LIB=j;fillLib()}}).catch(()=>{});
 addEventListener('keydown',e=>{const a=document.activeElement,ty=/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&!['range','checkbox','color'].includes(a.type),mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();
  if(e.key=='Alt'||e.key=='Shift'){V.flip=true;if(lastPE)pv(lastPE)}
@@ -471,6 +498,11 @@ addEventListener('keydown',e=>{const a=document.activeElement,ty=/INPUT|SELECT|T
  if((e.key=='Delete'||e.key=='Backspace')&&!ty&&!document.querySelector('dialog[open]')){
   if(sel.div){e.preventDefault();hist();merge(sel.div);sel={};renderAll()}else if(sel.inst){e.preventDefault();toStore()}}});
 addEventListener('keyup',e=>{if(e.key=='Alt'||e.key=='Shift'){V.flip=e.altKey||e.shiftKey;if(lastPE)pv(lastPE)}});
-(function init(){let s=null;try{const m=location.hash.match(/d=([\w-]+)/);s=m?dec(m[1]):JSON.parse(localStorage.cdp)}catch(e){}
- S=s&&s.root?s:newS();if(!s||!s.root)[S.L,S.W,S.D]=PRESETS.find(p=>p[0]=='Pelican 1510').slice(1,4);fillLib();sync();setAcc(ACC);renderAll();zoom(0,1)})();
+(function init(){let ok=false;
+ try{const st=localStorage.cdp2;if(st){loadApp(JSON.parse(st));ok=TABS.length>0}else if(localStorage.cdp){const o=JSON.parse(localStorage.cdp);if(o.root){loadApp({tabs:[Object.assign({id:uid(),name:'Case 1'},bare(o))],items:o.objs||[],cur:0});ok=true}}}catch(e){}
+ if(!ok){TABS=[newS()];TABS[0].name='Case 1';[TABS[0].L,TABS[0].W,TABS[0].D]=DEF();CUR=0;S=TABS[0]}
+ TABS.forEach((t,i)=>{if(!t.id)t.id=uid();if(!t.name)t.name='Case '+(i+1);t.objs=ITEMS});
+ fillLib();sync();setAcc(ACC);
+ try{const m=location.hash.match(/d=([\w-]+)/);if(m){addImported(dec(m[1]));history.replaceState(null,'',location.pathname+location.search)}}catch(e){}
+ renderAll();zoom(0,1)})();
 </script></body></html>
